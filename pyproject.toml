@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "trends-bulk"
-version = "0.1.0"
+version = "0.1.1"
 description = "Google Trends for a keyword list as pytrends-shaped pandas DataFrames, through the (paid) Google Trends Scraper Actor on Apify"
 readme = "README.md"
 requires-python = ">=3.10"

@@ -78,7 +78,7 @@ month and needs no card.
 | `TrendReq(hl=…, tz=…)` | `Trends()` (token from `APIFY_TOKEN`) |
 | `build_payload(kw_list, cat, timeframe, geo, gprop)` | `fetch(kw_list, cat=…, timeframe=…, geo=…, gprop=…)`: the same names and the same values |
 | at most 5 keywords in a payload, all on one 0–100 scale | `compare=True` for 2–5 keywords on one shared scale. Without it, **each keyword is scaled on its own**, as if you had built one payload per keyword, and the list can be any length |
-| `interest_over_time()` | `result.interest_over_time()`: a `date` index, one column per keyword, `isPartial` |
+| `interest_over_time()` | `result.interest_over_time()`: a `date` index (UTC; with the time of day for `now 1-H` to `now 7-d`), one column per keyword, `isPartial` |
 | `related_queries()` | `result.related_queries()`: `{keyword: {"top": DataFrame, "rising": DataFrame}}`; an empty list is `None` |
 | HTTP 429, retries, proxies | not your problem: the Actor paces its requests and backs off |
 | a keyword with no data: an empty frame | left out of the frame and listed in `result.status()` |
@@ -95,6 +95,10 @@ month and needs no card.
 - **Cost.** $0.004 per keyword with data: $0.40 for 100 keywords, $4 for 1,000. There is no start fee.
 - **A run that delivers nothing ends as FAILED on Apify.** That is deliberate (it is never a "successful" run with no
   data). `fetch` does not raise for it: `result.status()` says why each keyword has no data.
+- **Short timeframes have many points a day.** `now 1-d` returns a point about every 8 minutes and `now 7-d` one an
+  hour (measured in December 2026), each with its own time in the index. This needs the Actor's build 0.1.14 or
+  later, which is the default; on a run pinned to an older build `interest_over_time()` raises instead of dropping
+  points.
 - **The numbers are Google's.** Values are Google Trends' 0–100 index, not search volumes. The last point of a series
   is often partial (`isPartial`). Google asks for attribution: Google Trends (https://www.google.com/trends).
 

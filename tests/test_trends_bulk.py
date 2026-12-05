@@ -93,6 +93,38 @@ def test_interest_over_time_has_pytrends_shape():
     assert frame["isPartial"].tolist() == [False, False, True]
 
 
+def intraday(keyword, times, values, with_time=True):
+    points = [{"date": t[:10], **({"time": t} if with_time else {}), "value": v, "isPartial": False} for t, v in zip(times, values)]
+    return {**row(keyword), "timeRange": "now 1-d", "points": points, "pointCount": len(points)}
+
+
+TIMES = ["2026-12-04T14:40:00Z", "2026-12-04T14:48:00Z", "2026-12-04T23:56:00Z", "2026-12-05T00:04:00Z"]
+
+
+def test_points_within_one_day_keep_their_time_of_day():
+    result = Result(rows=[intraday("coffee", TIMES, (37, 40, 12, 100)), intraday("tea", TIMES, (5, 6, 7, 8))])
+    frame = result.interest_over_time()
+    assert len(frame) == 4 and frame["coffee"].tolist() == [37, 40, 12, 100] and frame["tea"].tolist() == [5, 6, 7, 8]
+    assert isinstance(frame.index, pd.DatetimeIndex) and frame.index.tz is None and frame.index.name == "date"
+    assert [str(stamp) for stamp in frame.index] == ["2026-12-04 14:40:00", "2026-12-04 14:48:00", "2026-12-04 23:56:00", "2026-12-05 00:04:00"]
+
+
+def test_a_daily_series_with_times_has_the_same_index_as_one_without():
+    rows = row("air fryer", values=(10, 55, 100))
+    timed = {**rows, "points": [{**p, "time": p["date"] + "T00:00:00Z"} for p in rows["points"]]}
+    plain, with_time = Result(rows=[rows]).interest_over_time(), Result(rows=[timed]).interest_over_time()
+    assert plain.equals(with_time) and [str(stamp.date()) for stamp in plain.index] == ["2026-11-01", "2026-11-08", "2026-11-15"]
+    assert plain.index.tz is None and all(stamp.hour == 0 for stamp in plain.index)
+
+
+def test_points_an_older_build_gave_only_a_date_are_refused_not_silently_dropped():
+    # Before build 0.1.14 a `now 1-d` row held 181 points on two dates; keyed by date, 179 of them would vanish.
+    result = Result(rows=[intraday("coffee", TIMES, (37, 40, 12, 100), with_time=False)])
+    with pytest.raises(TrendsError, match="'coffee': 4 points share 2 dates.*older than 0.1.14"):
+        result.interest_over_time()
+    assert result.status()["status"].tolist() == ["ok"], "the rest of the result is still readable"
+
+
 def test_keywords_without_data_are_left_out_of_the_frame_and_listed_in_status():
     result = Result(rows=[row("air fryer"), row("zqxjv", status="no_data"), row("rare term", status="low_volume", values=(0, 0, 100))])
     assert list(result.interest_over_time().columns) == ["air fryer", "isPartial"]

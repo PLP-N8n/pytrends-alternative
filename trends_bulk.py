@@ -28,11 +28,17 @@ from typing import Any, Callable, Iterable
 
 import pandas as pd
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 
 ACTOR = "rudra_digital~google-trends-scraper"
 API = "https://api.apify.com/v2"
 MAX_KEYWORDS_PER_RUN = 100
+def _when(point: dict[str, Any]) -> pd.Timestamp:
+    """The start of the point's period: UTC, no time zone attached. `time` when the Actor gave one, else the date."""
+    stamp = pd.Timestamp(point.get("time") or point["date"])
+    return stamp.tz_convert(None) if stamp.tzinfo is not None else stamp
+
+
 TIMEFRAMES = ("now 1-H", "now 4-H", "now 1-d", "now 7-d", "today 1-m", "today 3-m", "today 12-m", "today 5-y", "all")
 GPROPS = ("", "images", "news", "froogle", "youtube")
 FINISHED = ("SUCCEEDED", "FAILED", "ABORTED", "TIMED-OUT")
@@ -68,6 +74,12 @@ class Result:
     def interest_over_time(self) -> pd.DataFrame:
         """pytrends' shape: a `date` index, one integer column per keyword that returned data, then `isPartial`.
 
+        The index is the start of each period in UTC, without a time zone attached. For the timeframes up to 7 days
+        Google returns many points a day (about every 8 minutes for `now 1-d`, hourly for `now 7-d`); the index then
+        carries the time of day. That needs the Actor's build 0.1.14 or later (5 December 2026), which is what a
+        run uses unless you pinned an older build: older builds gave each point only its date, so the points of one
+        day could not be told apart, and this raises rather than hand back a frame with most of them missing.
+
         Without `compare`, every keyword is on its OWN 0-100 scale (as if you had built one pytrends payload per
         keyword). With `compare=True`, the 2-5 keywords share one scale, as in a single pytrends payload.
         Keywords with no data are left out, as pytrends leaves them out; `status()` lists them.
@@ -78,14 +90,20 @@ class Result:
             if row.get("status") != "ok":
                 continue
             points = row.get("points") or []
-            columns[row["keyword"]] = pd.Series({p["date"]: p["value"] for p in points}, dtype="Int64")
+            series = {_when(p): p["value"] for p in points}
+            if len(series) != len(points):
+                raise TrendsError(
+                    f"{row['keyword']!r}: {len(points)} points share {len(series)} dates, so they cannot be told apart. "
+                    "The run used a build of the Actor older than 0.1.14, which gave a point no time of day: "
+                    "run it again on the current build (the default).")
+            columns[row["keyword"]] = pd.Series(series, dtype="Int64")
             for p in points:
-                partial[p["date"]] = partial.get(p["date"], False) or bool(p.get("isPartial"))
+                partial[_when(p)] = partial.get(_when(p), False) or bool(p.get("isPartial"))
         if not columns:
             return pd.DataFrame()
         frame = pd.DataFrame(columns)
         frame["isPartial"] = pd.Series(partial)
-        frame.index = pd.to_datetime(frame.index)
+        frame.index = pd.DatetimeIndex(frame.index)
         frame.index.name = "date"
         return frame.sort_index()
 
