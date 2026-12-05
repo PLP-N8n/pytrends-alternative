@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "trends-bulk"
+version = "0.1.0"
+description = "Google Trends for a keyword list as pytrends-shaped pandas DataFrames, through the (paid) Google Trends Scraper Actor on Apify"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Rudra Digital" }]
+dependencies = ["pandas>=2.0"]
+keywords = ["google trends", "pytrends", "pytrends alternative", "apify", "keyword research"]
+
+[project.urls]
+Homepage = "https://github.com/PLP-N8n/pytrends-alternative"
+Actor = "https://apify.com/rudra_digital/google-trends-scraper"
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[tool.setuptools]
+py-modules = ["trends_bulk"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
